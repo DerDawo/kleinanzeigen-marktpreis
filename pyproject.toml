@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kleinanzeigen-marktpreis"
+version = "0.1.0"
+description = "Schätzt den Marktpreis eines Artikels auf kleinanzeigen.de und zeigt, wo ein Preis im Markt liegt (Perzentil, Quantile)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = ["kleinanzeigen-api>=0.4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+marktpreis = "marktpreis.cli:main"
+
+[tool.setuptools]
+packages = ["marktpreis"]
