@@ -29,7 +29,7 @@ def test_ohne_preis_verschenken_duplikat_gewerblich():
 
 
 def test_eigene_ausschluesse_und_ignorierte_id():
-    rein, _ = filters.filtern([a("iPhone 13 Pro", id_="1"), a("iPhone 13", id_="2"), a("iPhone 13 ", 99, id_="3")],
+    rein, _ = filters.filtern([a("iPhone 13 Pro", id_="1"), a("iPhone 13", id_="2"), a("iPhone 13pro", 90, id_="4"), a("iPhone 13 ", 99, id_="3")],
                               "iPhone 13", ausschluss=["pro"], ignoriere_ids=["3"])
     assert [x["id"] for x in rein] == ["2"]
 

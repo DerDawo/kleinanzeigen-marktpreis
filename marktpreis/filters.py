@@ -57,7 +57,9 @@ def filtern(
     ignoriere_ids: Sequence[str] = (),
 ) -> Tuple[List[dict], Counter]:
     """Gibt (behaltene Anzeigen, Zähler der Aussortier-Gründe) zurück."""
-    regex = _begriff_regex((STANDARD_AUSSCHLUSS if standardfilter else []) + list(ausschluss))
+    regex = _begriff_regex(STANDARD_AUSSCHLUSS if standardfilter else [])
+    # Eigene Ausschlüsse ohne Wortgrenzen, damit "pro" auch "iPhone 13Pro" trifft
+    eigene = [k for k in (_kompakt(b) for b in ausschluss) if k]
     woerter = suchwoerter(suchbegriff) if titel_muss_passen else []
     ignoriere = {str(i) for i in ignoriere_ids}
 
@@ -81,6 +83,9 @@ def filtern(
             continue
         if regex and regex.search(titel):
             gruende["Stichwort im Titel"] += 1
+            continue
+        if eigene and any(k in _kompakt(titel) for k in eigene):
+            gruende["eigener Ausschluss"] += 1
             continue
         if woerter and not ist_relevant(titel, woerter):
             gruende["Titel passt nicht"] += 1
