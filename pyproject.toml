@@ -16,6 +16,10 @@ dev = ["pytest>=7"]
 
 [project.scripts]
 marktpreis = "marktpreis.cli:main"
+marktpreis-web = "marktpreis.web:main"
 
 [tool.setuptools]
 packages = ["marktpreis"]
+
+[tool.setuptools.package-data]
+marktpreis = ["web.html"]

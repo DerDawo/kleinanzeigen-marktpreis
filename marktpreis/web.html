@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1d2b24">
+<title>Marktpreis-Checker</title>
+<style>
+  :root { --bg:#f5f6f3; --card:#fff; --text:#1d2b24; --muted:#6b756f; --line:#e3e6e1;
+          --accent:#2f7d4f; --low:#2f7d4f; --mid:#6b756f; --high:#c0582f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141a17; --card:#1e2622; --text:#e8ece9; --muted:#9aa49e; --line:#2e3833; --accent:#5cbf84; --low:#5cbf84; --high:#e58a63; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:560px; margin:0 auto; padding:16px 14px 48px; }
+  h1 { font-size:20px; margin:4px 0 14px; }
+  form { display:grid; gap:8px; }
+  .row { display:flex; gap:8px; }
+  input { width:100%; font:inherit; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--text); }
+  input:focus { outline:2px solid var(--accent); border-color:transparent; }
+  button { font:inherit; font-weight:600; padding:12px; border:0; border-radius:10px; background:var(--accent); color:#fff; }
+  button:disabled { opacity:.6; }
+  details { color:var(--muted); font-size:14px; }
+  details[open] { display:grid; gap:8px; }
+  summary { cursor:pointer; padding:4px 0; }
+  label.chk { display:flex; gap:8px; align-items:center; }
+  label.chk input { width:auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin-top:14px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .big { font-size:34px; font-weight:700; letter-spacing:-.5px; }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; text-align:center; }
+  .grid div { background:var(--bg); border-radius:10px; padding:8px 4px; }
+  .grid b { display:block; font-size:17px; }
+  .bar { position:relative; height:34px; margin:22px 4px 6px; }
+  .bar .track { position:absolute; top:14px; left:0; right:0; height:6px; background:var(--line); border-radius:3px; }
+  .bar .iqr { position:absolute; top:10px; height:14px; background:var(--accent); opacity:.35; border-radius:4px; }
+  .bar .med { position:absolute; top:6px; width:3px; height:22px; background:var(--accent); border-radius:2px; }
+  .bar .me { position:absolute; top:-14px; transform:translateX(-50%); font-size:12px; font-weight:700; white-space:nowrap; }
+  .bar .me::after { content:""; display:block; width:2px; height:30px; margin:2px auto 0; background:currentColor; }
+  .scale { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+  .verdict { margin-top:14px; padding:12px; border-radius:10px; font-weight:600; }
+  .verdict small { display:block; font-weight:400; }
+  .v-low { background:color-mix(in srgb, var(--low) 15%, transparent); color:var(--low); }
+  .v-mid { background:var(--bg); }
+  .v-high { background:color-mix(in srgb, var(--high) 15%, transparent); color:var(--high); }
+  ul { list-style:none; margin:0; padding:0; }
+  li a { display:flex; gap:10px; justify-content:space-between; align-items:baseline; padding:11px 0; border-top:1px solid var(--line); color:inherit; text-decoration:none; }
+  li:first-child a { border-top:0; }
+  li .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  li .p { font-weight:700; white-space:nowrap; }
+  li .p small { font-weight:400; color:var(--muted); }
+  .tabs { display:flex; gap:6px; margin-bottom:6px; }
+  .tabs button { flex:1; padding:8px; font-size:14px; background:var(--bg); color:var(--text); }
+  .tabs button.on { background:var(--accent); color:#fff; }
+  .err { color:var(--high); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Marktpreis-Checker</h1>
+  <form id="f">
+    <input name="q" placeholder="Artikel, z. B. iPhone 13 128GB" required autocomplete="off" enterkeyhint="search">
+    <div class="row">
+      <input name="preis" placeholder="Dein Preis € (optional)" inputmode="decimal">
+      <button id="go">Prüfen</button>
+    </div>
+    <details>
+      <summary>Mehr Optionen</summary>
+      <input name="ohne" placeholder="Ausschließen, z. B. pro,max,mini">
+      <div class="row">
+        <input name="ort" placeholder="Ort oder PLZ">
+        <input name="radius" placeholder="Umkreis km" inputmode="numeric">
+      </div>
+      <label class="chk"><input type="checkbox" name="privat" value="1"> Nur private Anbieter</label>
+    </details>
+  </form>
+  <div id="out"></div>
+</main>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const eur = x => Math.round(x).toLocaleString("de-DE") + " €";
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? n.className = v : n.setAttribute(k, v);
+  for (const k of kids) n.append(k);
+  return n;
+};
+const VB = a => ["PLEASE_CONTACT", "NEGOTIABLE"].includes((a.price_type || "").toUpperCase());
+
+const form = $("#f"), out = $("#out");
+const params = new URLSearchParams(location.search);
+for (const [k, v] of params) if (form.elements[k]) form.elements[k].type === "checkbox" ? form.elements[k].checked = true : form.elements[k].value = v;
+
+form.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const fd = new URLSearchParams();
+  for (const [k, v] of new FormData(form)) if (String(v).trim()) fd.set(k, String(v).trim());
+  history.replaceState(null, "", "?" + fd);
+  $("#go").disabled = true; $("#go").textContent = "Suche …";
+  out.replaceChildren(el("div", { class: "card muted" }, "Suche läuft, das dauert ein paar Sekunden …"));
+  try {
+    const r = await fetch("api/pruefen?" + fd);
+    const e = await r.json();
+    if (!r.ok) throw new Error(e.fehler || r.statusText);
+    render(e);
+  } catch (err) {
+    out.replaceChildren(el("div", { class: "card err" }, String(err.message || err)));
+  } finally {
+    $("#go").disabled = false; $("#go").textContent = "Prüfen";
+  }
+});
+
+function render(e) {
+  out.replaceChildren();
+  const gr = Object.entries(e.aussortiert).sort((a, b) => b[1] - a[1]).map(([g, n]) => `${n} ${g}`).join(", ");
+  const info = el("div", { class: "muted" }, `${e.gefunden} Anzeigen gefunden, ${e.ausgewertet} ausgewertet` + (gr ? ` (aussortiert: ${gr})` : ""));
+  const z = e.statistik;
+  if (!z) { out.append(el("div", { class: "card" }, el("p", {}, "Zu wenige passende Anzeigen. Suchbegriff lockern?"), info)); return; }
+
+  const card = el("div", { class: "card" });
+  card.append(el("div", { class: "muted" }, "Marktpreis (Median)"), el("div", { class: "big" }, eur(z.median)));
+  const g = el("div", { class: "grid" });
+  for (const [l, v] of [["10 %", z.p10], ["25–75 %", `${Math.round(z.p25).toLocaleString("de-DE")}–${eur(z.p75)}`], ["90 %", z.p90]])
+    g.append(el("div", {}, el("span", { class: "muted" }, l), el("b", {}, typeof v === "number" ? eur(v) : v)));
+  card.append(g);
+
+  // Preisleiste: min … max, mittlere Hälfte, Median, dein Preis
+  const lo = Math.min(z.minimum, e.preis ?? Infinity), hi = Math.max(z.maximum, e.preis ?? -Infinity);
+  const pos = x => (hi === lo ? 50 : (100 * (x - lo)) / (hi - lo)) + "%";
+  const bar = el("div", { class: "bar" }, el("div", { class: "track" }));
+  const iqr = el("div", { class: "iqr" }); iqr.style.left = pos(z.p25); iqr.style.width = `calc(${pos(z.p75)} - ${pos(z.p25)})`;
+  const med = el("div", { class: "med" }); med.style.left = pos(z.median);
+  bar.append(iqr, med);
+  if (e.preis != null) {
+    const me = el("div", { class: "me" }, "Du"); me.style.left = pos(e.preis);
+    const lab = e.einschaetzung.label;
+    me.style.color = lab.includes("unter") ? "var(--low)" : lab.includes("über") ? "var(--high)" : "var(--text)";
+    bar.append(me);
+  }
+  card.append(bar, el("div", { class: "scale" }, el("span", {}, eur(lo)), el("span", {}, eur(hi))));
+
+  if (e.preis != null) {
+    const lab = e.einschaetzung.label;
+    const cls = lab.includes("unter") ? "v-low" : lab.includes("über") ? "v-high" : "v-mid";
+    const sign = e.abweichung_median_prozent >= 0 ? "+" : "";
+    card.append(el("div", { class: "verdict " + cls },
+      `${eur(e.preis)}: ${lab}`,
+      el("small", {}, `Perzentil ${Math.round(e.perzentil)}: ${Math.round(e.perzentil)} % der Angebote sind günstiger (${sign}${Math.round(e.abweichung_median_prozent)} % zum Median), ${e.einschaetzung.text}.`)));
+  }
+  if (z.anzahl < 10) card.append(el("p", { class: "muted" }, `Nur ${z.anzahl} Vergleichsangebote, die Werte sind unsicher.`));
+  if (e.anteil_vb != null) card.append(el("p", { class: "muted" }, `${Math.round(e.anteil_vb)} % sind VB, verkauft wird meist etwas darunter.`));
+  card.append(info);
+  out.append(card);
+
+  // Top-Anzeigen
+  const list = el("div", { class: "card" });
+  const tabs = el("div", { class: "tabs" });
+  const ul = el("ul");
+  const modes = [["Günstigste", v => [...v].sort((a, b) => a.price - b.price)]];
+  if (e.preis != null) modes.push(["Nah an deinem Preis", v => [...v].sort((a, b) => Math.abs(a.price - e.preis) - Math.abs(b.price - e.preis))]);
+  modes.push(["Teuerste", v => [...v].sort((a, b) => b.price - a.price)]);
+  const show = i => {
+    [...tabs.children].forEach((b, j) => b.classList.toggle("on", i === j));
+    ul.replaceChildren(...modes[i][1](e.vergleich).slice(0, 15).map(a =>
+      el("li", {}, el("a", { href: a.url || "#", target: "_blank", rel: "noopener" },
+        el("span", { class: "t" }, a.title, el("br"), el("small", { class: "muted" }, [a.zip_code, a.city].filter(Boolean).join(" "))),
+        el("span", { class: "p" }, eur(a.price), VB(a) ? el("small", {}, " VB") : "")))));
+  };
+  modes.forEach(([name], i) => { const b = el("button", { type: "button" }, name); b.onclick = () => show(i); tabs.append(b); });
+  list.append(el("div", { class: "muted" }, "Top-Anzeigen"), tabs, ul);
+  out.append(list);
+  show(0);
+}
+
+if (params.get("q")) form.requestSubmit();
+</script>
+</body>
+</html>

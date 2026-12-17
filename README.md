@@ -57,6 +57,18 @@ Wichtige Optionen (`marktpreis --help` zeigt alle):
 | `--speichern datei.json` / `--aus-datei datei.json` | Suche zwischenspeichern und offline neu auswerten |
 | `--json` | maschinenlesbare Ausgabe |
 
+## Weboberfläche (fürs Handy)
+
+```bash
+marktpreis-web            # zeigt die Adresse an, z. B. http://192.168.178.23:8000
+```
+
+Die Adresse am Handy im selben WLAN öffnen: Suchfeld, optional dein Preis, darunter die Preisübersicht (Median, Spannen, wo dein Preis liegt) und die Top-Anzeigen (günstigste, nah an deinem Preis, teuerste). Suchen werden 10 Minuten zwischengespeichert. Zum Ausprobieren ohne Internet: `marktpreis-web --aus-datei beispiele/iphone13_synthetisch.json`.
+
+### Auf Vercel
+
+Das Repo ist direkt deploybar (`api/index.py` liefert die Seite, `api/pruefen.py` die Auswertung, `requirements.txt` installiert `kleinanzeigen-api`). Zwei Haken: Die Seite ist dann öffentlich erreichbar (am besten Vercel Deployment Protection einschalten), und Kleinanzeigen kann Anfragen aus Rechenzentren blockieren. Ob es von Vercel aus funktioniert, zeigt erst ein Test.
+
 ## Wie gefiltert wird
 
 1. **Ohne Preis / zu verschenken** fliegt raus.
